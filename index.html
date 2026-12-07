@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SR Desentope e Repara</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SR Desentope">
+<script src="config.js"></script>
+<style>
+:root{--am:#F5B301;--bg:#0b0b0b;--c1:#161616;--c2:#222;--tx:#f2f2f2;--m:#a9a9a9;--ok:#3ecf6e;--err:#ff5a5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:80px}
+header{position:sticky;top:0;z-index:5;background:#000;display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:2px solid var(--am)}
+header img{width:38px;height:38px;border-radius:8px}
+header .t{flex:1;font-weight:800;letter-spacing:.3px}
+header .t span{color:var(--am)}
+header button{background:none;border:1px solid #444;color:var(--m);border-radius:8px;padding:6px 10px}
+main{max-width:720px;margin:0 auto;padding:12px 14px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#000;display:flex;border-top:1px solid #333;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;border:0;color:var(--m);padding:10px 4px;font-size:13px}
+nav button.on{color:var(--am);font-weight:700}
+nav button b{display:block;font-size:20px}
+.card{background:var(--c1);border:1px solid #2a2a2a;border-radius:14px;padding:12px 14px;margin:10px 0}
+.job{border-left:4px solid var(--am);cursor:pointer}
+.job.Concluído{border-left-color:var(--ok)}.job.Cancelado,.job.Orçamento.recusado{border-left-color:#777}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.m{color:var(--m);font-size:13px}
+.big{font-size:22px;font-weight:800}
+.badge{font-size:12px;padding:2px 8px;border-radius:20px;background:var(--c2);color:var(--m)}
+.badge.pp{background:#3a2b00;color:var(--am)}
+.badge.ok{background:#0f3020;color:var(--ok)}
+h2{font-size:17px;margin:16px 0 6px}
+h3{font-size:14px;color:var(--am);margin:14px 0 4px;text-transform:uppercase;letter-spacing:.5px}
+label{display:block;font-size:13px;color:var(--m);margin:10px 0 4px}
+input,select,textarea{width:100%;background:var(--c2);color:var(--tx);border:1px solid #333;border-radius:10px;padding:11px;font-size:16px;font-family:inherit}
+textarea{min-height:70px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{background:var(--am);color:#000;border:0;border-radius:12px;padding:13px 16px;font-weight:800;font-size:16px;width:100%;margin-top:14px}
+.btn2{background:var(--c2);color:var(--tx);border:1px solid #3a3a3a;border-radius:10px;padding:9px 12px;font-size:14px}
+.btn2.am{border-color:var(--am);color:var(--am)}
+.del{background:none;border:1px solid #522;color:var(--err);border-radius:10px;padding:10px;width:100%;margin-top:10px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:4px 0 8px}
+.tabs button{white-space:nowrap;background:var(--c2);border:1px solid #333;color:var(--m);border-radius:20px;padding:7px 12px;font-size:14px}
+.tabs button.on{background:var(--am);color:#000;border-color:var(--am);font-weight:700}
+.acts{display:flex;gap:6px;margin-top:8px}
+.acts a{flex:1;text-align:center;text-decoration:none;background:var(--c2);color:var(--tx);border-radius:10px;padding:8px 4px;font-size:13px}
+.kpi{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}
+.kpi div{background:var(--c2);border-radius:10px;padding:8px 4px}
+.kpi b{display:block;font-size:16px}
+.pos{color:var(--ok)}.neg{color:var(--err)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid #2a2a2a;text-align:right}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--m);font-weight:600;font-size:12px}
+#login{max-width:360px;margin:40px auto;text-align:center}
+#login img{width:200px;border-radius:20px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;border:1px solid var(--am);padding:10px 16px;border-radius:12px;display:none;z-index:9}
+.rep{background:#1d1a10;border:1px dashed var(--am);border-radius:12px;padding:4px 12px 12px;margin-top:10px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+const LOGO = 'logo.png';
+const IVA_TAXA = 0.23;
+const TECNICOS = ['Leo'];
+const ESTADOS = ['Agendado', 'Concluído', 'Orçamento recusado', 'Cancelado'];
+const PAGAMENTOS = ['Por pagar', 'Dinheiro', 'MB Way', 'Transferência', 'Multibanco'];
+const CAT_GASTO = ['Combustível', 'Material e equipamento', 'Portagens / estacionamento', 'Publicidade', 'Telemóvel / internet', 'Seguros', 'Segurança Social', 'Alimentação', 'Carro / manutenção', 'Outros'];
+const CAT_ENTRADA = ['Outra entrada'];
+
+let PIN = '', EU = null, JOBS = [], MOVS = [], VISTA = 'agenda', FILTRO = 'hoje', BUSCA = '';
+try { PIN = localStorage.getItem('sr_pin') || ''; JOBS = JSON.parse(localStorage.getItem('sr_jobs') || '[]'); MOVS = JSON.parse(localStorage.getItem('sr_movs') || '[]'); } catch (e) {}
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
+const r2 = v => Math.round(v * 100) / 100;
+const eur = v => (Number(v) || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const hojeS = () => new Date().toLocaleDateString('sv');
+const dataPT = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const diaSem = d => DIAS[new Date(d + 'T12:00').getDay()];
+function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2500); }
+
+async function api(acao, dados) {
+  const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ pin: PIN, acao, dados: dados || {} }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.erro || 'Erro');
+  return j.r;
+}
+function guardarCache() { try { localStorage.setItem('sr_jobs', JSON.stringify(JOBS)); localStorage.setItem('sr_movs', JSON.stringify(MOVS)); } catch (e) {} }
+async function carregar() {
+  try { const [j, m] = await Promise.all([api('listar'), api('mov_listar')]); JOBS = j; MOVS = m; guardarCache(); render(); }
+  catch (e) { toast('Sem ligação: ' + e.message); }
+}
+
+/* ---------- cálculos ---------- */
+const repassado = j => /^Repassado: /.test(j.tecnico || '');
+const fechado = j => j.estado === 'Concluído' || j.estado === 'Orçamento recusado';
+const ivaDe = j => j.fatura === 'Sim' ? r2(num(j.valor) * IVA_TAXA) : 0;
+const totalDe = j => r2(num(j.valor) + ivaDe(j));
+/* o que fica para mim (sem IVA): repassado -> só a minha parte */
+const minhaParteDe = j => repassado(j) ? num(j.minhaParte) : num(j.valor);
+const materialDe = j => repassado(j) ? 0 : num(j.material);
+const recebido = j => fechado(j) && j.pagamento && j.pagamento !== 'Por pagar';
+
+function segunda(d) { const x = new Date(d + 'T12:00'); const k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return x.toLocaleDateString('sv'); }
+function somaDomingo(s) { const x = new Date(s + 'T12:00'); x.setDate(x.getDate() + 6); return x.toLocaleDateString('sv'); }
+function resumo(de, ate) {
+  const dentro = d => d >= de && d <= ate;
+  const js = JOBS.filter(j => recebido(j) && dentro(String(j.data)));
+  const trab = r2(js.reduce((s, j) => s + minhaParteDe(j), 0));
+  const mat = r2(js.reduce((s, j) => s + materialDe(j), 0));
+  const iva = r2(js.reduce((s, j) => s + ivaDe(j), 0));
+  const ms = MOVS.filter(m => dentro(String(m.data)));
+  const outras = r2(ms.filter(m => m.tipo === 'Entrada').reduce((s, m) => s + num(m.valor), 0));
+  const gastos = r2(ms.filter(m => m.tipo !== 'Entrada').reduce((s, m) => s + num(m.valor), 0));
+  const ent = r2(trab + outras), sai = r2(gastos + mat);
+  return { n: js.length, trab, outras, ent, gastos, mat, sai, lucro: r2(ent - sai), iva };
+}
+
+/* ---------- ecrãs ---------- */
+function render() {
+  if (!EU) return vLogin();
+  const v = { agenda: vAgenda, novo: () => vForm({}), fin: vFin }[VISTA] || vAgenda;
+  $('#app').innerHTML = `<header><img src="${LOGO}" alt=""><div class="t"><span>SR</span> Desentope e Repara<div class="m">Olá, ${esc(EU.nome)}</div></div><button onclick="sair()">Sair</button></header><main id="main"></main>
+  <nav>${[['agenda', '📅', 'Agenda'], ['novo', '➕', 'Novo'], ['fin', '💶', 'Finanças']].map(([k, i, t]) => `<button class="${VISTA === k ? 'on' : ''}" onclick="ir('${k}')"><b>${i}</b>${t}</button>`).join('')}</nav>`;
+  v();
+}
+function ir(k) { VISTA = k; render(); window.scrollTo(0, 0); }
+
+function vLogin() {
+  $('#app').innerHTML = `<div id="login"><img src="${LOGO}" alt="SR Desentope e Repara"><h2>Agenda de Trabalhos</h2>
+  <input id="pin" type="password" inputmode="numeric" placeholder="PIN" style="text-align:center;font-size:22px;letter-spacing:6px" onkeydown="if(event.key==='Enter')entrar()">
+  <button class="btn" onclick="entrar()">Entrar</button></div>`;
+}
+async function entrar() {
+  PIN = $('#pin').value.trim();
+  try { EU = await api('login'); try { localStorage.setItem('sr_pin', PIN); } catch (e) {} VISTA = 'agenda'; render(); carregar(); }
+  catch (e) { toast(e.message); }
+}
+function sair() { PIN = ''; EU = null; try { localStorage.removeItem('sr_pin'); } catch (e) {} render(); }
+
+function cardJob(j) {
+  const tel = String(j.telefone || '').replace(/\D/g, '');
+  const wa = tel ? (tel.length === 9 ? '351' + tel : tel) : '';
+  const pago = recebido(j);
+  return `<div class="card job ${esc(j.estado)}" onclick="editar('${esc(j.id)}')">
+   <div class="row"><b>${esc(j.hora || '--:--')}</b><span class="sp">${esc(j.nome || 'Sem nome')}</span><span class="badge">${esc(j.estado || 'Agendado')}</span></div>
+   <div class="m">${esc(j.servico || '')}${j.morada ? ' · ' + esc(j.morada) : ''}</div>
+   <div class="row m" style="margin-top:4px">${repassado(j) ? '🔁 ' + esc(j.tecnico) : '👷 ' + esc(j.tecnico || 'Leo')}<span class="sp"></span>
+   ${num(j.valor) ? `<b style="color:var(--tx)">${eur(totalDe(j))}</b>` : ''}
+   ${fechado(j) ? `<span class="badge ${pago ? 'ok' : 'pp'}">${pago ? '✅ ' + esc(j.pagamento) : '⏳ Por pagar'}</span>` : ''}</div>
+   ${repassado(j) ? `<div class="m">💶 Tu recebes: <b style="color:var(--am)">${j.minhaParte !== '' && j.minhaParte != null ? eur(num(j.minhaParte)) : '— (falta preencher)'}</b></div>` : ''}
+   <div class="acts" onclick="event.stopPropagation()">
+    ${tel ? `<a href="tel:${tel}">📞 Ligar</a><a href="https://wa.me/${wa}" target="_blank">💬 WhatsApp</a>` : ''}
+    ${j.morada ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.morada)}" target="_blank">📍 Mapa</a>` : ''}
+   </div></div>`;
+}
+
+function vAgenda() {
+  const hoje = hojeS();
+  let L = JOBS.slice();
+  if (BUSCA) { const b = BUSCA.toLowerCase(); L = L.filter(j => [j.nome, j.telefone, j.morada, j.servico, j.nif, j.tecnico].join(' ').toLowerCase().includes(b)); }
+  else if (FILTRO === 'hoje') L = L.filter(j => j.data === hoje);
+  else if (FILTRO === 'prox') L = L.filter(j => j.data >= hoje && !fechado(j) && j.estado !== 'Cancelado');
+  else if (FILTRO === 'pp') L = L.filter(j => fechado(j) && (!j.pagamento || j.pagamento === 'Por pagar'));
+  const desc = FILTRO === 'todos' || FILTRO === 'pp' || BUSCA;
+  L.sort((a, b) => (a.data + a.hora < b.data + b.hora ? -1 : 1) * (desc ? -1 : 1));
+  let html = `<div class="tabs">${[['hoje', 'Hoje'], ['prox', 'Próximos'], ['pp', '⏳ Por pagar'], ['todos', 'Todos']].map(([k, t]) => `<button class="${FILTRO === k && !BUSCA ? 'on' : ''}" onclick="FILTRO='${k}';BUSCA='';render()">${t}</button>`).join('')}</div>
+  <input placeholder="🔎 Procurar cliente, telefone, morada…" value="${esc(BUSCA)}" oninput="BUSCA=this.value;clearTimeout(window._b);window._b=setTimeout(()=>{render();const i=document.querySelector('main input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">`;
+  if (FILTRO === 'pp' && !BUSCA) html += `<div class="card">Por receber: <b style="color:var(--am)">${eur(L.reduce((s, j) => s + (repassado(j) ? num(j.minhaParte) : totalDe(j)), 0))}</b></div>`;
+  let dia = '';
+  L.forEach(j => { if (j.data !== dia) { dia = j.data; html += `<h3>${j.data === hoje ? 'Hoje' : diaSem(j.data)} · ${dataPT(j.data)}</h3>`; } html += cardJob(j); });
+  if (!L.length) html += `<div class="card m" style="text-align:center">Sem trabalhos aqui.<br><br><button class="btn2 am" onclick="ir('novo')">➕ Marcar trabalho</button></div>`;
+  $('#main').innerHTML = html;
+}
+
+function editar(id) { const j = JOBS.find(x => x.id === id); if (j) { VISTA = 'editar'; render(); vForm(j); window.scrollTo(0, 0); } }
+function opts(L, v) { return L.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''); }
+
+function vForm(j) {
+  const rep = repassado(j);
+  const tecSel = rep ? '__rep' : (j.tecnico || 'Leo');
+  $('#main').innerHTML = `<h2>${j.id ? '✏️ Editar trabalho' : '➕ Novo trabalho'}</h2>
+  <div class="g2"><div><label>Data</label><input id="f_data" type="date" value="${esc(j.data || hojeS())}"></div>
+  <div><label>Hora</label><input id="f_hora" type="time" value="${esc(j.hora || '')}"></div></div>
+  <button class="btn2 am" style="margin-top:8px;width:100%" onclick="agoraJa()">⚡ Imediato (agora)</button>
+  <label>Nome do cliente</label><input id="f_nome" value="${esc(j.nome)}">
+  <div class="g2"><div><label>Telefone</label><input id="f_telefone" inputmode="tel" value="${esc(j.telefone)}"></div>
+  <div><label>NIF</label><input id="f_nif" inputmode="numeric" value="${esc(j.nif)}"></div></div>
+  <label>Morada</label><input id="f_morada" value="${esc(j.morada)}">
+  <label>Serviço</label><input id="f_servico" placeholder="Ex.: desentupimento de sanita" value="${esc(j.servico)}">
+  <label>Técnico</label><select id="f_tecnico" onchange="$('#boxRep').classList.toggle('hide',this.value!=='__rep')">${TECNICOS.map(t => `<option value="${t}" ${tecSel === t ? 'selected' : ''}>${t}</option>`).join('')}<option value="__rep" ${tecSel === '__rep' ? 'selected' : ''}>🔁 Trabalho repassado (escrever nome)</option></select>
+  <div id="boxRep" class="rep ${rep ? '' : 'hide'}"><label>Repassado a quem?</label><input id="f_repassado" placeholder="Nome da pessoa" value="${esc(String(j.tecnico || '').replace(/^Repassado: /, ''))}">
+   <label>💶 Valor que eu recebo (€)</label><input id="f_minhaParte" inputmode="decimal" placeholder="Só esta parte entra nas Finanças" value="${esc(j.minhaParte)}">
+   <div class="m" style="margin-top:6px">O resto do valor fica só guardado: é de quem fez o trabalho (não conta como gasto nem como lucro).</div></div>
+  <label>Estado</label><select id="f_estado">${opts(ESTADOS, j.estado || 'Agendado')}</select>
+  <div class="g2"><div><label>Valor do trabalho (€, sem IVA)</label><input id="f_valor" inputmode="decimal" value="${esc(j.valor)}" oninput="vIva()"></div>
+  <div><label>Fatura com IVA?</label><select id="f_fatura" onchange="vIva()">${opts(['Não', 'Sim'], j.fatura || 'Não')}</select></div></div>
+  <div class="m" id="ivaInfo" style="margin-top:4px"></div>
+  <div class="g2"><div><label>Material gasto (€)</label><input id="f_material" inputmode="decimal" value="${esc(j.material)}"></div>
+  <div><label>Pagamento</label><select id="f_pagamento">${opts(PAGAMENTOS, j.pagamento || 'Por pagar')}</select></div></div>
+  <label>Notas</label><textarea id="f_notas">${esc(j.notas)}</textarea>
+  ${j.criado ? `<div class="m" style="margin-top:6px">🕒 Marcado em ${dataPT(String(j.criado).slice(0, 10)).slice(0, 5)} às ${esc(String(j.criado).slice(11, 16))}</div>` : ''}
+  <button class="btn" id="bGuardar" onclick="guardar('${esc(j.id || '')}')">💾 Guardar</button>
+  ${j.id ? `<button class="del" onclick="apagar('${esc(j.id)}')">🗑️ Apagar trabalho</button>` : ''}
+  ${j.id ? `<button class="btn2" style="width:100%;margin-top:10px" onclick="ir('agenda')">← Voltar</button>` : ''}`;
+  vIva();
+}
+function vIva() {
+  const v = num($('#f_valor').value), f = $('#f_fatura').value === 'Sim';
+  $('#ivaInfo').innerHTML = v ? (f ? `IVA 23%: ${eur(r2(v * IVA_TAXA))} · Total ao cliente: <b>${eur(r2(v * (1 + IVA_TAXA)))}</b>` : `Total ao cliente: <b>${eur(v)}</b> (sem fatura)`) : '';
+}
+function agoraJa() { const d = new Date(); $('#f_data').value = d.toLocaleDateString('sv'); $('#f_hora').value = d.toTimeString().slice(0, 5); toast('⚡ Marcado para agora'); }
+const g = k => ($('#f_' + k) ? $('#f_' + k).value : '').trim();
+
+async function guardar(id) {
+  const t = g('tecnico');
+  const d = { id: id || '', data: g('data'), hora: g('hora'), nome: g('nome'), telefone: g('telefone'), nif: g('nif'), morada: g('morada'), servico: g('servico'),
+    estado: g('estado'), valor: g('valor').replace(',', '.'), fatura: g('fatura'), material: g('material').replace(',', '.'), pagamento: g('pagamento'), notas: g('notas') };
+  if (t === '__rep') {
+    if (!g('repassado')) return toast('Escreve o nome de quem fez o trabalho');
+    d.tecnico = 'Repassado: ' + g('repassado');
+    d.minhaParte = g('minhaParte').replace(',', '.');
+  } else { d.tecnico = t; d.minhaParte = ''; }
+  if (!d.data) return toast('Falta a data');
+  const b = $('#bGuardar'); b.disabled = true; b.textContent = 'A guardar…';
+  try {
+    const r = await api('guardar', d);
+    const i = JOBS.findIndex(x => x.id === r.id); if (i >= 0) JOBS[i] = r; else JOBS.push(r);
+    guardarCache(); toast('✅ Guardado'); FILTRO = r.data === hojeS() ? 'hoje' : 'prox'; ir('agenda');
+  } catch (e) { toast(e.message); b.disabled = false; b.textContent = '💾 Guardar'; }
+}
+async function apagar(id) {
+  if (!confirm('Apagar este trabalho?')) return;
+  try { await api('apagar', { id }); JOBS = JOBS.filter(x => x.id !== id); guardarCache(); toast('Apagado'); ir('agenda'); } catch (e) { toast(e.message); }
+}
+
+/* ---------- finanças ---------- */
+function cartao(tit, r) {
+  return `<div class="card"><div class="row"><b>${tit}</b><span class="sp"></span><span class="m">${r.n} trabalho(s)</span></div>
+  <div class="kpi" style="margin-top:8px"><div><span class="m">Entradas</span><b class="pos">${eur(r.ent)}</b></div><div><span class="m">Gastos</span><b class="neg">${eur(r.sai)}</b></div><div><span class="m">Lucro</span><b class="${r.lucro >= 0 ? 'pos' : 'neg'}">${r.lucro >= 0 ? '+' : '−'}${eur(Math.abs(r.lucro))}</b></div></div>
+  <div class="m" style="margin-top:6px">Trabalhos ${eur(r.trab)}${r.outras ? ' · outras entradas ' + eur(r.outras) : ''} · gastos ${eur(r.gastos)}${r.mat ? ' · material ' + eur(r.mat) : ''}${r.iva ? ` · IVA recebido (do Estado, não conta): ${eur(r.iva)}` : ''}</div></div>`;
+}
+function vFin() {
+  const hoje = hojeS(), s0 = segunda(hoje), mes = hoje.slice(0, 7);
+  const fimMes = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm, 0).toLocaleDateString('sv'); };
+  const q = Math.floor((Number(mes.slice(5)) - 1) / 3), y = mes.slice(0, 4);
+  const qDe = y + '-' + String(q * 3 + 1).padStart(2, '0') + '-01', qAte = fimMes(y + '-' + String(q * 3 + 3).padStart(2, '0'));
+  const ivaQ = resumo(qDe, qAte).iva;
+  const porReceber = JOBS.filter(j => fechado(j) && (!j.pagamento || j.pagamento === 'Por pagar')).reduce((s, j) => s + (repassado(j) ? num(j.minhaParte) : num(j.valor)), 0);
+  let sem = '', ms = '';
+  for (let i = 0; i < 8; i++) { const x = new Date(s0 + 'T12:00'); x.setDate(x.getDate() - 7 * i); const a = x.toLocaleDateString('sv'), r = resumo(a, somaDomingo(a)); sem += `<tr><td>${dataPT(a).slice(0, 5)}</td><td>${eur(r.ent)}</td><td>${eur(r.sai)}</td><td class="${r.lucro >= 0 ? 'pos' : 'neg'}">${eur(r.lucro)}</td></tr>`; }
+  for (let i = 0; i < 6; i++) { const x = new Date(mes + '-15T12:00'); x.setMonth(x.getMonth() - i); const m = x.toLocaleDateString('sv').slice(0, 7), r = resumo(m + '-01', fimMes(m)); ms += `<tr><td>${x.toLocaleDateString('pt-PT', { month: 'short', year: 'numeric' })}</td><td>${eur(r.ent)}</td><td>${eur(r.sai)}</td><td class="${r.lucro >= 0 ? 'pos' : 'neg'}">${eur(r.lucro)}</td></tr>`; }
+  const movMes = MOVS.filter(m => String(m.data).slice(0, 7) === mes).sort((a, b) => a.data < b.data ? 1 : -1);
+  $('#main').innerHTML = `<h2>💶 Finanças</h2>
+  <div class="m">Só conta o que é teu: nos trabalhos repassados entra só o valor que recebes. Valores sem IVA.</div>
+  ${cartao('Esta semana', resumo(s0, somaDomingo(s0)))}
+  ${cartao('Este mês', resumo(mes + '-01', fimMes(mes)))}
+  <div class="card"><div class="row"><span>⏳ Por receber</span><span class="sp"></span><b style="color:var(--am)">${eur(porReceber)}</b></div>
+  ${ivaQ ? `<div class="row" style="margin-top:6px"><span>🧾 IVA a entregar (trimestre)</span><span class="sp"></span><b>${eur(ivaQ)}</b></div>` : ''}</div>
+  <h3>Adicionar gasto ou entrada</h3>
+  <div class="card"><div class="g2"><div><label>Tipo</label><select id="m_tipo" onchange="$('#m_cat').innerHTML=(this.value==='Entrada'?CAT_ENTRADA:CAT_GASTO).map(c=>'<option>'+c+'</option>').join('')"><option value="Saída">💸 Gasto</option><option value="Entrada">💰 Entrada</option></select></div>
+  <div><label>Data</label><input id="m_data" type="date" value="${hoje}"></div></div>
+  <label>Categoria</label><select id="m_cat">${opts(CAT_GASTO, '')}</select>
+  <label>Descrição</label><input id="m_desc" placeholder="Ex.: Gasóleo Galp">
+  <label>Valor (€)</label><input id="m_valor" inputmode="decimal">
+  <button class="btn" id="bMov" onclick="novoMov()">Adicionar</button></div>
+  <h3>Movimentos deste mês</h3>
+  <div class="card">${movMes.length ? `<table>${movMes.map(m => `<tr><td>${dataPT(m.data).slice(0, 5)} · ${esc(m.descricao || m.categoria)}<div class="m">${esc(m.categoria)}</div></td><td class="${m.tipo === 'Entrada' ? 'pos' : 'neg'}">${m.tipo === 'Entrada' ? '+' : '−'}${eur(m.valor)}</td><td style="width:30px"><button class="btn2" style="padding:4px 8px" onclick="apagarMov('${esc(m.id)}')">🗑</button></td></tr>`).join('')}</table>` : '<span class="m">Ainda sem movimentos este mês.</span>'}</div>
+  <h3>Histórico semanal</h3><div class="card"><table><tr><th>Semana</th><th>Entradas</th><th>Gastos</th><th>Lucro</th></tr>${sem}</table></div>
+  <h3>Histórico mensal</h3><div class="card"><table><tr><th>Mês</th><th>Entradas</th><th>Gastos</th><th>Lucro</th></tr>${ms}</table></div>`;
+}
+async function novoMov() {
+  const d = { tipo: $('#m_tipo').value, data: $('#m_data').value, categoria: $('#m_cat').value, descricao: $('#m_desc').value.trim(), valor: $('#m_valor').value.replace(',', '.') };
+  if (!(num(d.valor) > 0)) return toast('Falta o valor');
+  const b = $('#bMov'); b.disabled = true;
+  try { const r = await api('mov_novo', d); MOVS.push(r); guardarCache(); toast('✅ Adicionado'); vFin(); } catch (e) { toast(e.message); b.disabled = false; }
+}
+async function apagarMov(id) {
+  if (!confirm('Apagar este movimento?')) return;
+  try { await api('mov_apagar', { id }); MOVS = MOVS.filter(m => m.id !== id); guardarCache(); vFin(); } catch (e) { toast(e.message); }
+}
+
+/* ---------- arranque ---------- */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (PIN) { api('login').then(u => { EU = u; render(); carregar(); }).catch(() => { if (JOBS.length) { EU = { nome: '…' }; render(); } else render(); }); }
+render();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && EU) carregar(); });
+</script>
+</body>
+</html>
