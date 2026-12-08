@@ -77,7 +77,7 @@ const PAGAMENTOS = ['Por pagar', 'Dinheiro', 'MB Way', 'Transferência', 'Multib
 const CAT_GASTO = ['Combustível', 'Material e equipamento', 'Portagens / estacionamento', 'Publicidade', 'Telemóvel / internet', 'Seguros', 'Segurança Social', 'Alimentação', 'Carro / manutenção', 'Outros'];
 const CAT_ENTRADA = ['Outra entrada'];
 
-let PIN = '', EU = null, JOBS = [], MOVS = [], VISTA = 'agenda', FILTRO = 'hoje', BUSCA = '';
+let FORA = [], PIN = '', EU = null, JOBS = [], MOVS = [], VISTA = 'agenda', FILTRO = 'hoje', BUSCA = '';
 try { PIN = localStorage.getItem('sr_pin') || ''; JOBS = JSON.parse(localStorage.getItem('sr_jobs') || '[]'); MOVS = JSON.parse(localStorage.getItem('sr_movs') || '[]'); } catch (e) {}
 
 const $ = s => document.querySelector(s);
@@ -104,12 +104,13 @@ async function carregar() {
 }
 
 /* ---------- cálculos ---------- */
-const repassado = j => /^Repassado: /.test(j.tecnico || '');
+const repassado = j => /^(Repassado|Externo): /.test(j.tecnico || '');
+const externo = j => /^Externo: /.test(j.tecnico || '');
 const fechado = j => j.estado === 'Concluído' || j.estado === 'Orçamento recusado';
 const ivaDe = j => j.fatura === 'Sim' ? r2(num(j.valor) * IVA_TAXA) : 0;
 const totalDe = j => r2(num(j.valor) + ivaDe(j));
-/* o que fica para mim (sem IVA): repassado -> só a minha parte */
-const minhaParteDe = j => repassado(j) ? num(j.minhaParte) : num(j.valor);
+/* o que fica para mim (sem IVA): repassado -> só a minha parte; técnico de fora -> metade de (valor - material), se não escrever outra */
+const minhaParteDe = j => !repassado(j) ? num(j.valor) : String(j.minhaParte ?? '').trim() !== '' ? num(j.minhaParte) : externo(j) ? r2(Math.max(0, num(j.valor) - num(j.material)) / 2) : 0;
 const materialDe = j => repassado(j) ? 0 : num(j.material);
 const recebido = j => fechado(j) && j.pagamento && j.pagamento !== 'Por pagar';
 
@@ -145,7 +146,7 @@ function vLogin() {
 }
 async function entrar() {
   PIN = $('#pin').value.trim();
-  try { EU = await api('login'); try { localStorage.setItem('sr_pin', PIN); } catch (e) {} VISTA = 'agenda'; render(); carregar(); }
+  try { EU = await api('login'); FORA = EU.fora || []; try { localStorage.setItem('sr_pin', PIN); } catch (e) {} VISTA = 'agenda'; render(); carregar(); }
   catch (e) { toast(e.message); }
 }
 function sair() { PIN = ''; EU = null; try { localStorage.removeItem('sr_pin'); } catch (e) {} render(); }
@@ -157,10 +158,11 @@ function cardJob(j) {
   return `<div class="card job ${esc(j.estado)}" onclick="editar('${esc(j.id)}')">
    <div class="row"><b>${esc(j.hora || '--:--')}</b><span class="sp">${esc(j.nome || 'Sem nome')}</span><span class="badge">${esc(j.estado || 'Agendado')}</span></div>
    <div class="m">${esc(j.servico || '')}${j.morada ? ' · ' + esc(j.morada) : ''}</div>
-   <div class="row m" style="margin-top:4px">${repassado(j) ? '🔁 ' + esc(j.tecnico) : '👷 ' + esc(j.tecnico || 'Leo')}<span class="sp"></span>
+   <div class="row m" style="margin-top:4px">${externo(j) ? '🛠️ ' + esc(String(j.tecnico).replace(/^Externo: /, '')) : repassado(j) ? '🔁 ' + esc(j.tecnico) : '👷 ' + esc(j.tecnico || 'Leo')}<span class="sp"></span>
    ${num(j.valor) ? `<b style="color:var(--tx)">${eur(totalDe(j))}</b>` : ''}
    ${fechado(j) ? `<span class="badge ${pago ? 'ok' : 'pp'}">${pago ? '✅ ' + esc(j.pagamento) : '⏳ Por pagar'}</span>` : ''}</div>
-   ${repassado(j) ? `<div class="m">💶 Tu recebes: <b style="color:var(--am)">${j.minhaParte !== '' && j.minhaParte != null ? eur(num(j.minhaParte)) : '— (falta preencher)'}</b></div>` : ''}
+   ${repassado(j) ? `<div class="m">💶 Tu recebes: <b style="color:var(--am)">${(String(j.minhaParte ?? '').trim() !== '' || (externo(j) && num(j.valor))) ? eur(minhaParteDe(j)) : '— (falta preencher)'}</b></div>` : ''}
+   ${repRespHtml(j)}
    <div class="acts" onclick="event.stopPropagation()">
     ${tel ? `<a href="tel:${tel}">📞 Ligar</a><a href="https://wa.me/${wa}" target="_blank">💬 WhatsApp</a>` : ''}
     ${j.morada ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.morada)}" target="_blank">📍 Mapa</a>` : ''}
@@ -190,7 +192,7 @@ function opts(L, v) { return L.map(x => `<option ${x === v ? 'selected' : ''}>${
 
 function vForm(j) {
   const rep = repassado(j);
-  const tecSel = rep ? '__rep' : (j.tecnico || 'Leo');
+  const tecSel = externo(j) ? '__ext' : rep ? '__rep' : (j.tecnico || 'Leo');
   $('#main').innerHTML = `<h2>${j.id ? '✏️ Editar trabalho' : '➕ Novo trabalho'}</h2>
   <div class="g2"><div><label>Data</label><input id="f_data" type="date" value="${esc(j.data || hojeS())}"></div>
   <div><label>Hora</label><input id="f_hora" type="time" value="${esc(j.hora || '')}"></div></div>
@@ -200,10 +202,13 @@ function vForm(j) {
   <div><label>NIF</label><input id="f_nif" inputmode="numeric" value="${esc(j.nif)}"></div></div>
   <label>Morada</label><input id="f_morada" value="${esc(j.morada)}">
   <label>Serviço</label><input id="f_servico" placeholder="Ex.: desentupimento de sanita" value="${esc(j.servico)}">
-  <label>Técnico</label><select id="f_tecnico" onchange="$('#boxRep').classList.toggle('hide',this.value!=='__rep')">${TECNICOS.map(t => `<option value="${t}" ${tecSel === t ? 'selected' : ''}>${t}</option>`).join('')}<option value="__rep" ${tecSel === '__rep' ? 'selected' : ''}>🔁 Trabalho repassado (escrever nome)</option></select>
-  <div id="boxRep" class="rep ${rep ? '' : 'hide'}"><label>Repassado a quem?</label><input id="f_repassado" placeholder="Nome da pessoa" value="${esc(String(j.tecnico || '').replace(/^Repassado: /, ''))}">
-   <label>💶 Valor que eu recebo (€)</label><input id="f_minhaParte" inputmode="decimal" placeholder="Só esta parte entra nas Finanças" value="${esc(j.minhaParte)}">
-   <div class="m" style="margin-top:6px">O resto do valor fica só guardado: é de quem fez o trabalho (não conta como gasto nem como lucro).</div></div>
+  <label>Técnico</label><select id="f_tecnico" onchange="$('#boxRep').classList.toggle('hide',this.value!=='__rep'&&this.value!=='__ext')">${TECNICOS.map(t => `<option value="${t}" ${tecSel === t ? 'selected' : ''}>${t}</option>`).join('')}<option value="__rep" ${tecSel === '__rep' ? 'selected' : ''}>🔁 Trabalho repassado (escrever nome)</option><option value="__ext" ${tecSel === '__ext' ? 'selected' : ''}>🛠️ Reparação / desentupimento (nome)</option></select>
+  <div id="boxRep" class="rep ${rep ? '' : 'hide'}">${foraSelect(j)}<label>Nome de quem faz o trabalho</label><input id="f_repassado" placeholder="Nome da pessoa" value="${esc(String(j.tecnico || '').replace(/^(Repassado|Externo): /, ''))}">
+   <label>📱 Telemóvel do técnico (WhatsApp)</label><input id="f_repTel" inputmode="tel" placeholder="9 dígitos" value="${esc(j.repTel)}">
+   <label>💶 Valor que eu recebo (€)</label><input id="f_minhaParte" inputmode="decimal" placeholder="Reparação/desentupimento: vazio = metade" value="${esc(j.minhaParte)}">
+   <div class="m" style="margin-top:6px">O resto do valor fica só guardado: é de quem fez o trabalho (não conta como gasto nem como lucro). Em 🛠️ Reparação / desentupimento, se deixares vazio, recebes metade de (valor − material).</div>
+   ${j.id ? `<button type="button" class="btn" style="background:#25d366;color:#fff" onclick="enviarRep('${esc(j.id)}')">📤 Enviar trabalho ao técnico (WhatsApp)</button>` : '<div class="m" style="margin-top:6px">Guarda o trabalho primeiro; depois aparece o botão para enviar ao técnico.</div>'}
+   ${repRespHtml(j)}</div>
   <label>Estado</label><select id="f_estado">${opts(ESTADOS, j.estado || 'Agendado')}</select>
   <div class="g2"><div><label>Valor do trabalho (€, sem IVA)</label><input id="f_valor" inputmode="decimal" value="${esc(j.valor)}" oninput="vIva()"></div>
   <div><label>Fatura com IVA?</label><select id="f_fatura" onchange="vIva()">${opts(['Não', 'Sim'], j.fatura || 'Não')}</select></div></div>
@@ -228,10 +233,11 @@ async function guardar(id) {
   const t = g('tecnico');
   const d = { id: id || '', data: g('data'), hora: g('hora'), nome: g('nome'), telefone: g('telefone'), nif: g('nif'), morada: g('morada'), servico: g('servico'),
     estado: g('estado'), valor: g('valor').replace(',', '.'), fatura: g('fatura'), material: g('material').replace(',', '.'), pagamento: g('pagamento'), notas: g('notas') };
-  if (t === '__rep') {
-    if (!g('repassado')) return toast('Escreve o nome de quem fez o trabalho');
-    d.tecnico = 'Repassado: ' + g('repassado');
+  if (t === '__rep' || t === '__ext') {
+    if (!g('repassado')) return toast('Escreve o nome de quem faz o trabalho');
+    d.tecnico = (t === '__ext' ? 'Externo: ' : 'Repassado: ') + g('repassado');
     d.minhaParte = g('minhaParte').replace(',', '.');
+    d.repTel = g('repTel').replace(/\D/g, '');
   } else { d.tecnico = t; d.minhaParte = ''; }
   if (!d.data) return toast('Falta a data');
   const b = $('#bGuardar'); b.disabled = true; b.textContent = 'A guardar…';
@@ -244,6 +250,41 @@ async function guardar(id) {
 async function apagar(id) {
   if (!confirm('Apagar este trabalho?')) return;
   try { await api('apagar', { id }); JOBS = JOBS.filter(x => x.id !== id); guardarCache(); toast('Apagado'); ir('agenda'); } catch (e) { toast(e.message); }
+}
+
+/* ---------- técnicos de fora: lista e envio pelo WhatsApp ---------- */
+function foraSelect(j) {
+  if (!FORA.length) return '';
+  const atual = String(j.tecnico || '').replace(/^(Repassado|Externo): /, '');
+  const grupos = [...new Set(FORA.map(t => t.tipo || 'Outros'))];
+  return `<label>👷 Escolher técnico da lista</label><select id="f_fora" onchange="escolherFora(this.value)"><option value="">— escolher —</option>${grupos.map(gr => `<optgroup label="${esc(gr)}">${FORA.map((t, i) => (t.tipo || 'Outros') === gr ? `<option value="${i}" ${t.nome === atual ? 'selected' : ''}>${esc(t.nome)}</option>` : '').join('')}</optgroup>`).join('')}</select>`;
+}
+function escolherFora(i) {
+  const t = FORA[Number(i)]; if (i === '' || !t) return;
+  $('#f_repassado').value = t.nome; $('#f_repTel').value = t.tel || '';
+  if ($('#f_tecnico').value !== '__rep') $('#f_tecnico').value = '__ext';
+}
+function repResp(j) { try { return j.repResp ? JSON.parse(j.repResp) : null; } catch (e) { return null; } }
+function repRespHtml(j) {
+  const r = repResp(j);
+  if (!r || !r.em) return repassado(j) && j.repToken ? '<div class="m" style="font-size:12px;margin-top:4px">📤 Link enviado ao técnico · à espera de resposta</div>' : '';
+  const s = v => v === 'Sim' ? '✅' : v === 'Não' ? '❌' : '—';
+  return `<div class="m" style="font-size:12px;border-left:3px solid var(--am);padding-left:6px;margin-top:6px">🔁 Resposta de ${esc(String(j.tecnico || '').replace(/^(Repassado|Externo): /, ''))} (${esc(r.em.slice(8, 10) + '/' + r.em.slice(5, 7) + ' ' + r.em.slice(11, 16))}): aceitou ${s(r.aceite)} · concluído ${s(r.concluido)} · fatura ${s(r.fatura)}${r.valor ? ' · cobrou ' + esc(r.valor) + ' €' : ''}${r.material ? ' · material ' + esc(r.material) + ' €' : ''}${r.feito ? '<br>🛠️ ' + esc(r.feito) : ''}</div>`;
+}
+async function enviarRep(id) {
+  const j = JOBS.find(x => x.id === id) || {};
+  const tel = g('repTel').replace(/\D/g, '');
+  if (tel.length < 9) return toast('Escreve o telemóvel do técnico');
+  if (!repassado(j)) return toast('Guarda primeiro o trabalho com o técnico de fora');
+  const w = window.open('', '_blank');
+  let r; try { r = await api('rep_link', { id, repTel: tel }); } catch (e) { if (w) w.close(); return toast(e.message); }
+  j.repToken = r.token; j.repTel = tel; guardarCache();
+  const nome = String(j.tecnico).replace(/^(Repassado|Externo): /, '');
+  const link = API_URL.replace(/[?#].*$/, '') + '?t=' + r.token;
+  const dm = j.data ? j.data.slice(8, 10) + '/' + j.data.slice(5, 7) : '';
+  const txt = 'Olá ' + nome + '! Tenho um trabalho para ti:\n📅 ' + dm + (j.hora ? ' às ' + j.hora : '') + '\n🔧 ' + (j.servico || 'Trabalho') + '\n👤 ' + (j.nome || '') + (j.telefone ? '\n📞 ' + j.telefone : '') + (j.morada ? '\n📍 ' + j.morada : '') + '\n\nNo fim, diz-me como correu neste link:\n' + link;
+  const wa = 'https://wa.me/' + (tel.length === 9 ? '351' + tel : tel) + '?text=' + encodeURIComponent(txt);
+  if (w) w.location.href = wa; else location.href = wa;
 }
 
 /* ---------- mudar PIN ---------- */
@@ -313,7 +354,7 @@ async function apagarMov(id) {
 
 /* ---------- arranque ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-if (PIN) { api('login').then(u => { EU = u; render(); carregar(); }).catch(() => { if (JOBS.length) { EU = { nome: '…' }; render(); } else render(); }); }
+if (PIN) { api('login').then(u => { EU = u; FORA = u.fora || []; render(); carregar(); }).catch(() => { if (JOBS.length) { EU = { nome: '…' }; render(); } else render(); }); }
 render();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && EU) carregar(); });
 </script>
