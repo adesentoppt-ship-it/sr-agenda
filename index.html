@@ -19,7 +19,7 @@ header{position:sticky;top:0;z-index:5;background:#000;display:flex;align-items:
 header img{width:38px;height:38px;border-radius:8px}
 header .t{flex:1;font-weight:800;letter-spacing:.3px}
 header .t span{color:var(--am)}
-header button{background:none;border:1px solid #444;color:var(--m);border-radius:8px;padding:6px 10px}
+header button{background:none;border:1px solid #444;color:var(--m);border-radius:8px;padding:6px 10px;margin-left:4px}
 main{max-width:720px;margin:0 auto;padding:12px 14px}
 nav{position:fixed;bottom:0;left:0;right:0;background:#000;display:flex;border-top:1px solid #333;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{flex:1;background:none;border:0;color:var(--m);padding:10px 4px;font-size:13px}
@@ -131,8 +131,8 @@ function resumo(de, ate) {
 /* ---------- ecrãs ---------- */
 function render() {
   if (!EU) return vLogin();
-  const v = { agenda: vAgenda, novo: () => vForm({}), fin: vFin }[VISTA] || vAgenda;
-  $('#app').innerHTML = `<header><img src="${LOGO}" alt=""><div class="t"><span>SR</span> Desentope e Repara<div class="m">Olá, ${esc(EU.nome)}</div></div><button onclick="sair()">Sair</button></header><main id="main"></main>
+  const v = { agenda: vAgenda, novo: () => vForm({}), fin: vFin, pin: vPin }[VISTA] || vAgenda;
+  $('#app').innerHTML = `<header><img src="${LOGO}" alt=""><div class="t"><span>SR</span> Desentope e Repara<div class="m">Olá, ${esc(EU.nome)}</div></div><button onclick="ir('pin')" title="Mudar PIN">🔑</button><button onclick="sair()">Sair</button></header><main id="main"></main>
   <nav>${[['agenda', '📅', 'Agenda'], ['novo', '➕', 'Novo'], ['fin', '💶', 'Finanças']].map(([k, i, t]) => `<button class="${VISTA === k ? 'on' : ''}" onclick="ir('${k}')"><b>${i}</b>${t}</button>`).join('')}</nav>`;
   v();
 }
@@ -244,6 +244,25 @@ async function guardar(id) {
 async function apagar(id) {
   if (!confirm('Apagar este trabalho?')) return;
   try { await api('apagar', { id }); JOBS = JOBS.filter(x => x.id !== id); guardarCache(); toast('Apagado'); ir('agenda'); } catch (e) { toast(e.message); }
+}
+
+/* ---------- mudar PIN ---------- */
+function vPin() {
+  $('#main').innerHTML = `<h2>🔑 Mudar o meu PIN</h2><div class="m">Escolhe um PIN só teu (4 a 8 números). Depois de mudares, só tu o sabes.</div>
+  <div class="card"><label>PIN atual</label><input id="p_atual" type="password" inputmode="numeric">
+  <label>PIN novo</label><input id="p_novo" type="password" inputmode="numeric">
+  <label>Repetir PIN novo</label><input id="p_rep" type="password" inputmode="numeric">
+  <button class="btn" id="bPin" onclick="mudarPin()">Guardar PIN novo</button></div>
+  <button class="btn2" style="width:100%" onclick="ir('agenda')">← Voltar</button>`;
+}
+async function mudarPin() {
+  const a = $('#p_atual').value.trim(), n = $('#p_novo').value.trim(), r = $('#p_rep').value.trim();
+  if (a !== PIN) return toast('O PIN atual não está certo');
+  if (!/^\d{4,8}$/.test(n)) return toast('O PIN novo tem de ter 4 a 8 números');
+  if (n !== r) return toast('Os dois PINs novos não são iguais');
+  const b = $('#bPin'); b.disabled = true;
+  try { await api('mudarpin', { novo: n }); PIN = n; try { localStorage.setItem('sr_pin', PIN); } catch (e) {} toast('✅ PIN mudado'); ir('agenda'); }
+  catch (e) { toast(e.message); b.disabled = false; }
 }
 
 /* ---------- finanças ---------- */

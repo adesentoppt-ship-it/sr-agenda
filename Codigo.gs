@@ -20,6 +20,7 @@ function doPost(e) {
     const d = req.dados || {};
     switch (req.acao) {
       case 'login': out = { nome: u.nome, papel: u.papel }; break;
+      case 'mudarpin': out = mudarPin_(u, d); break;
       case 'listar': out = linhas_('Trabalhos', COLS); break;
       case 'guardar': out = guardar_(d, u); break;
       case 'apagar': out = apagar_('Trabalhos', COLS, d.id); break;
@@ -35,10 +36,23 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function lista_() { return typeof UTILIZADORES !== 'undefined' ? UTILIZADORES : []; }
+/* PIN atual: o que a pessoa escolheu no app (guardado nas propriedades do script) ou o inicial de Utilizadores.gs */
+function pinDe_(x) { return PropertiesService.getScriptProperties().getProperty('PIN_' + x.nome) || String(x.pin); }
+
 function utilizador_(pin) {
-  const u = (typeof UTILIZADORES !== 'undefined' ? UTILIZADORES : []).find(x => String(x.pin) === String(pin || ''));
+  const p = String(pin || '');
+  const u = p ? lista_().find(x => pinDe_(x) === p) : null;
   if (!u) throw new Error('PIN errado');
   return u;
+}
+
+function mudarPin_(u, d) {
+  const novo = String(d.novo || '').trim();
+  if (!/^\d{4,8}$/.test(novo)) throw new Error('O PIN novo tem de ter 4 a 8 números');
+  if (lista_().some(x => x.nome !== u.nome && pinDe_(x) === novo)) throw new Error('Esse PIN não pode ser usado, escolhe outro');
+  PropertiesService.getScriptProperties().setProperty('PIN_' + u.nome, novo);
+  return { nome: u.nome };
 }
 
 function planilha_() {
